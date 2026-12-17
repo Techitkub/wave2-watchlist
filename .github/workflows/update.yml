@@ -28,7 +28,7 @@ jobs:
           STATICRYPT_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
           test -n "$STATICRYPT_PASSWORD" || { echo "SITE_PASSWORD secret is missing"; exit 1; }
-          npx -y staticrypt@3 site/index.html --short -d out
+          npx -y staticrypt@3 site/index.html --short -d out -t login.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
