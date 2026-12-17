@@ -72,12 +72,15 @@ async function load(sym) {
 }
 
 function client(D) {
-  var box = document.getElementById('chart'), cur = null;
+  var box = document.getElementById('chart'), ov = document.getElementById('ov'), cur = null;
+  function shut() { ov.classList.remove('on'); cur = null; document.querySelectorAll('tr.sel').forEach(function (x) { x.classList.remove('sel'); }); }
+  ov.onclick = function (e) { if (e.target === ov || e.target.className === 'x') shut(); };
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
   function fmt(x) { return x >= 1000 ? x.toLocaleString('en', { maximumFractionDigits: 0 }) : x.toFixed(2); }
   function draw() {
     if (!cur) return; var b = D[cur.tv]; if (!b) { box.innerHTML = 'ไม่มีข้อมูลกราฟ'; return; }
     var dark = matchMedia('(prefers-color-scheme:dark)').matches, fg = dark ? '#dfe6ee' : '#243040', grid = dark ? '#2a323a' : '#e6e9ec';
-    box.innerHTML = '<div class="top"><b>' + cur.name + ' · รายวัน</b><span class="lg">' + (b.st === 2 ? 'เข้าข่าย Wave 2' : 'ไม่เข้าข่าย: ' + (b.why || '-') + ' (ไม่วาดจุด 0/1/2)') + '</span><a target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(cur.tv) + '">เปิดใน TradingView ↗</a></div><canvas></canvas><div class="lg">เส้นส้ม = EMA34 · จุด 0 / 1 / 2 = จุดเริ่ม, ยอด Wave 1, ต่ำสุด Wave 2 (วาดเฉพาะตัวที่เข้าข่าย) · เส้นประ = Fibonacci 38.2 / 50 / 61.8 / 78.6% · ราคาจาก Yahoo Finance</div>';
+    box.innerHTML = '<div class="top"><b>' + cur.name + ' · รายวัน</b><span class="lg">' + (b.st === 2 ? 'เข้าข่าย Wave 2' : 'ไม่เข้าข่าย: ' + (b.why || '-') + ' (ไม่วาดจุด 0/1/2)') + '</span><span><a target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(cur.tv) + '">เปิดใน TradingView ↗</a><button class="x">✕ ปิด</button></span></div><canvas></canvas><div class="lg">เส้นส้ม = EMA34 · จุด 0 / 1 / 2 = จุดเริ่ม, ยอด Wave 1, ต่ำสุด Wave 2 (วาดเฉพาะตัวที่เข้าข่าย) · เส้นประ = Fibonacci 38.2 / 50 / 61.8 / 78.6% · ราคาจาก Yahoo Finance</div>';
     var cv = box.querySelector('canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr;
     var g = cv.getContext('2d'); g.scale(dpr, dpr); g.font = '11px system-ui,sans-serif';
     var n = b.c.length, padR = 58, padB = 20, padT = 8, pw = W - padR, ph = H - padB - padT, lo = Infinity, hi = -Infinity, i;
@@ -101,9 +104,8 @@ function client(D) {
       } }
     var yc = Y(b.c[n - 1]); g.fillStyle = '#3b6fd4'; g.fillRect(pw, yc - 8, padR, 16); g.fillStyle = '#fff'; g.fillText(fmt(b.c[n - 1]), pw + 4, yc + 4);
   }
-  document.querySelectorAll('tr[data-tv]').forEach(function (r) { r.onclick = function () { document.querySelectorAll('tr.sel').forEach(function (x) { x.classList.remove('sel'); }); r.classList.add('sel'); cur = { tv: r.dataset.tv, name: r.dataset.name }; draw(); scrollTo({ top: 0, behavior: 'smooth' }); }; });
+  document.querySelectorAll('tr[data-tv]').forEach(function (r) { r.onclick = function () { document.querySelectorAll('tr.sel').forEach(function (x) { x.classList.remove('sel'); }); r.classList.add('sel'); cur = { tv: r.dataset.tv, name: r.dataset.name }; ov.classList.add('on'); draw(); }; });
   addEventListener('resize', draw);
-  var f = document.querySelector('tr.s2[data-tv]') || document.querySelector('tr[data-tv]'); if (f) f.click();
 }
 
 const rows = [];
@@ -131,11 +133,11 @@ const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta n
 <style>body{font-family:system-ui,'Noto Sans Thai',sans-serif;margin:0;background:#f6f4ee;color:#243040}main{max-width:1200px;margin:auto;padding:16px}h1{font-size:22px;margin:0 0 4px}p{margin:4px 0;color:#566}
 .wrap{overflow-x:auto;background:#fff;border-radius:10px;border:1px solid #ddd}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 th{background:#eef1f4;position:sticky;top:0}tr[data-tv]{cursor:pointer}tr.s2{background:#e9f6ef}tr.sel{outline:2px solid #2e7d6f}small{display:block;color:#789;font-size:12px}small.old{color:#b33;font-weight:700}
-.tag{background:#2e7d6f;color:#fff;border-radius:6px;padding:2px 8px;white-space:nowrap}#chart{margin:12px 0;background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px}#chart canvas{width:100%;height:460px;display:block}#chart .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}#chart a{background:#2e7d6f;color:#fff;border-radius:6px;padding:6px 12px;text-decoration:none;font-size:14px;white-space:nowrap}#chart .lg{font-size:12px;color:#789}h2{font-size:16px;margin:18px 0 6px}
+.tag{background:#2e7d6f;color:#fff;border-radius:6px;padding:2px 8px;white-space:nowrap}#ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;align-items:center;justify-content:center;padding:10px}#ov.on{display:flex}#chart{width:min(1100px,100%);max-height:96vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px}#chart canvas{width:100%;height:min(460px,60vh);display:block}#chart .x{border:1px solid #999;background:none;color:inherit;border-radius:6px;padding:5px 12px;font-size:14px;cursor:pointer;margin-left:8px}#chart .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}#chart a{background:#2e7d6f;color:#fff;border-radius:6px;padding:6px 12px;text-decoration:none;font-size:14px;white-space:nowrap}#chart .lg{font-size:12px;color:#789}h2{font-size:16px;margin:18px 0 6px}
 @media (prefers-color-scheme:dark){body{background:#15191e;color:#dfe6ee}.wrap,#chart{background:#1d232a;border-color:#333}th{background:#263039}td{border-color:#2a323a}tr.s2{background:#173328}p{color:#9ab}}</style></head><body><main>
 <h1>สมุดเฝ้าหุ้น Wave 2</h1><p>อัปเดต ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ราคาปิดรายวันจาก Yahoo Finance · วันที่สีแดง = ข้อมูลเก่าเกิน 5 วัน</p>
 <p>ป้าย "เข้าข่าย Wave 2" มาจากกฎตายตัว ไม่ใช่การนับคลื่นจริง ต้องเปิดกราฟตัดสินเอง · เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
-<div id="chart"></div>
+<div id="ov"><div id="chart"></div></div>
 <h2>เข็มวัดตลาด</h2><div class="wrap"><table><tr><th>ตัว</th><th>ราคาปิด</th><th>สถานะ</th><th>ย่อ</th><th>ธง</th><th>จุดเริ่ม / ยอด W1 / ต่ำสุด W2</th><th>ห่างจุดต่ำ W2 / จุดเริ่ม W1</th><th>RSI</th><th>เส้น 50/200 วัน</th></tr>${rows.filter(r => r.g).map(tr).join('')}</table></div>
 <h2>หุ้น (ตัวที่เข้าข่ายอยู่บนสุด)</h2><div class="wrap"><table><tr><th>ตัว</th><th>ราคาปิด</th><th>สถานะ</th><th>ย่อ</th><th>ธง</th><th>จุดเริ่ม / ยอด W1 / ต่ำสุด W2</th><th>ห่างจุดต่ำ W2 / จุดเริ่ม W1</th><th>RSI</th><th>เส้น 50/200 วัน</th></tr>${rows.filter(r => !r.g).map(tr).join('')}</table></div>
 <p>กฎ: จุดกลับตัว ${P.zzStock * 100}% · จุดเริ่มเป็นจุดต่ำสุดใน ${P.majorLowBars} วัน · Wave 1 ขึ้น ≥ ${P.minW1 * 100}% และยาว ≥ ${P.minW1Bars} วัน · Wave 2 ย่อ 38.2–78.6% ไม่หลุดจุดเริ่ม</p>
