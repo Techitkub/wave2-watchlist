@@ -68,8 +68,12 @@ async function load(sym) {
     const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const x = (await r.json()).chart.result[0], q = x.indicators.quote[0], B = { d: [], o: [], h: [], l: [], c: [], v: [] };
-    x.timestamp.forEach((t, i) => { if (q.close[i] != null && q.high[i] != null && q.low[i] != null) {
-      B.d.push(new Date((t + x.meta.gmtoffset) * 1000).toISOString().slice(0, 10)); B.o.push(q.open[i] ?? q.close[i]); B.h.push(q.high[i]); B.l.push(q.low[i]); B.c.push(q.close[i]); B.v.push(q.volume[i] || 0); } });
+    const m = x.meta, day = t => new Date((t + m.gmtoffset) * 1000).toISOString().slice(0, 10), N = x.timestamp.length; B.warn = [];
+    x.timestamp.forEach((t, i) => { let c = q.close[i], o = q.open[i];
+      if (i === N - 1 && c == null && q.high[i] != null && m.regularMarketPrice != null && day(m.regularMarketTime) === day(t)) c = m.regularMarketPrice;
+      if (c == null || q.high[i] == null || q.low[i] == null) { if (i >= N - 5) B.warn.push('ไม่มีข้อมูลวันที่ ' + day(t)); return; }
+      if (o == null || o > q.high[i] || o < q.low[i]) { if (o != null && i >= N - 5) B.warn.push('ราคาเปิด ' + day(t) + ' ผิดปกติ'); o = Math.min(Math.max(o ?? c, q.low[i]), q.high[i]); }
+      B.d.push(day(t)); B.o.push(o); B.h.push(Math.max(q.high[i], c)); B.l.push(Math.min(q.low[i], c)); B.c.push(c); B.v.push(q.volume[i] || 0); });
     return B; } catch (e) { if (a === 2) throw e; await new Promise(r => setTimeout(r, 2000 * (a + 1))); } }
 }
 
@@ -112,7 +116,7 @@ function client(D) {
 
 const rows = [];
 for (const [y, tv, name, group, g] of T) {
-  try { const B = await load(y), a = analyze(B, g), n = B.c.length; let s = Math.max(0, n - 260);
+  try { const B = await load(y), a = analyze(B, g), n = B.c.length; a.warn = B.warn || []; let s = Math.max(0, n - 260);
     if (a.L0) { const i0 = B.d.indexOf(a.L0[0]); if (i0 >= 0) s = Math.max(0, Math.min(s, i0 - 10), n - 420); }
     const rd = x => +x.toPrecision(6);
     a.bars = { d: B.d.slice(s), o: B.o.slice(s).map(rd), h: B.h.slice(s).map(rd), l: B.l.slice(s).map(rd), c: B.c.slice(s).map(rd), m: a.st === 2 ? [a.L0, a.H1, a.L2] : null, st: a.st, why: a.why };
@@ -129,7 +133,7 @@ for (const r of rows) if (r.st === 2) r.score = (r.flags.includes('Bullish Diver
 rows.sort((a, b) => (b.g - a.g) || ((b.st || 0) - (a.st || 0)) || ((b.score || 0) - (a.score || 0)));
 let rk = 0; for (const r of rows) if (!r.g && r.st === 2) r.rank = ++rk;
 const tr = r => r.err ? `<tr class="err"><td></td><td>${r.name}</td><td colspan="8">ดึงข้อมูลไม่ได้: ${r.err}</td></tr>` :
-  `<tr data-tv="${r.tv}" data-name="${r.name}" class="s${r.st}"><td>${r.rank ? `<b class="rk">${r.rank}</b>` : ''}${r.st === 2 ? `<small>${r.score} / 10</small>` : ''}</td><td><b>${r.name}</b><small>${r.group}</small></td><td>${n2(r.close)}<small class="${stale(r.date) ? 'old' : ''}">${r.date}</small></td>` +
+  `<tr data-tv="${r.tv}" data-name="${r.name}" class="s${r.st}"><td>${r.rank ? `<b class="rk">${r.rank}</b>` : ''}${r.st === 2 ? `<small>${r.score} / 10</small>` : ''}</td><td><b>${r.name}</b><small>${r.group}</small></td><td>${n2(r.close)}<small class="${stale(r.date) ? 'old' : ''}">${r.date}</small>${r.warn.length ? `<small class="old">⚠ ${r.warn.join(' · ')}</small>` : ''}</td>` +
   `<td>${r.st === 2 ? '<span class="tag">เข้าข่าย Wave 2</span>' : r.why}</td><td>${r.st === 2 ? pc(r.r) : ''}</td><td>${r.flags.join(' · ')}</td>` +
   `<td>${r.st === 2 ? `${r.L0[0]} @${n2(r.L0[1])}<br>${r.H1[0]} @${n2(r.H1[1])}<br>${r.L2[0]} @${n2(r.L2[1])}` : ''}</td>` +
   `<td>${r.st === 2 ? pc(-r.stopL2) + ' / ' + pc(-r.stopL0) : ''}</td><td>${n2(r.rsi)}</td><td>${r.cross}<small>${pc(r.off)} จากจุดสูงสุดปี</small></td></tr>`;
@@ -139,7 +143,7 @@ const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta n
 th{background:#eef1f4;position:sticky;top:0}tr[data-tv]{cursor:pointer}tr.s2{background:#e9f6ef}tr.sel{outline:2px solid #2e7d6f}small{display:block;color:#789;font-size:12px}small.old{color:#b33;font-weight:700}
 .rk{font-size:18px}.tag{background:#2e7d6f;color:#fff;border-radius:6px;padding:2px 8px;white-space:nowrap}#ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;align-items:center;justify-content:center;padding:10px}#ov.on{display:flex}#chart{width:min(1100px,100%);max-height:96vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px}#chart canvas{width:100%;height:min(460px,60vh);display:block}#chart .x{border:1px solid #999;background:none;color:inherit;border-radius:6px;padding:5px 12px;font-size:14px;cursor:pointer;margin-left:8px}#chart .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}#chart a{background:#2e7d6f;color:#fff;border-radius:6px;padding:6px 12px;text-decoration:none;font-size:14px;white-space:nowrap}#chart .lg{font-size:12px;color:#789}h2{font-size:16px;margin:18px 0 6px}
 @media (prefers-color-scheme:dark){body{background:#15191e;color:#dfe6ee}.wrap,#chart{background:#1d232a;border-color:#333}th{background:#263039}td{border-color:#2a323a}tr.s2{background:#173328}p{color:#9ab}}</style></head><body><main>
-<h1>สมุดเฝ้าหุ้น Wave 2</h1><p>อัปเดต ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ราคาปิดรายวันจาก Yahoo Finance · วันที่สีแดง = ข้อมูลเก่าเกิน 5 วัน</p>
+<h1>สมุดเฝ้าหุ้น Wave 2</h1><p>อัปเดต ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ราคาปิดรายวันจาก Yahoo Finance · วันที่สีแดง = ข้อมูลเก่าเกิน 5 วัน · ⚠ = ข้อมูล 5 วันล่าสุดจาก Yahoo มีจุดผิดปกติ ควรเช็กใน TradingView</p>
 <p>ป้าย "เข้าข่าย Wave 2" มาจากกฎตายตัว ไม่ใช่การนับคลื่นจริง ต้องเปิดกราฟตัดสินเอง · เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
 <div id="ov"><div id="chart"></div></div>
 <h2>เข็มวัดตลาด</h2><div class="wrap"><table><tr><th>อันดับ</th><th>ตัว</th><th>ราคาปิด</th><th>สถานะ</th><th>ย่อ</th><th>ธง</th><th>จุดเริ่ม / ยอด W1 / ต่ำสุด W2</th><th>ห่างจุดต่ำ W2 / จุดเริ่ม W1</th><th>RSI</th><th>เส้น 50/200 วัน</th></tr>${rows.filter(r => r.g).map(tr).join('')}</table></div>
