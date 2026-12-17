@@ -51,7 +51,9 @@ function analyze({ d, h, l, c, v }, gauge) {
   if (hiA > H1.v) { o.st = 1; o.why = 'ทะลุยอด Wave 1 แล้ว'; return o; }
   if (f.length) { o.why = f.join(' · '); return o; }
   o.st = 2; o.stopL2 = c[last] / L2v - 1; o.stopL0 = c[last] / L0.v - 1;
-  if (rsi[i2] != null && rsi[L0.i] != null && rsi[i2] > rsi[L0.i]) o.flags.push('RSI ยกตัวตามราคา');
+  if (rsi[i2] != null && rsi[L0.i] != null && rsi[i2] < rsi[L0.i]) o.flags.push('Hidden Divergence');
+  const W = zigzag(h.slice(H1.i, i2 + 1), l.slice(H1.i, i2 + 1), gauge ? 0.025 : 0.05).filter(p => p.t === 'L' && !p.open).map(p => p.i + H1.i).filter(i => i < i2);
+  if (W.length) { const ia = W[W.length - 1]; o.A = [d[ia], l[ia]]; if (rsi[ia] != null && rsi[i2] > rsi[ia]) o.flags.push('Bullish Divergence ใน W2'); }
   let below = 0; for (let i = i2; i <= last; i++) if (c[i] < ema[i]) below = 1; if (below && c[last] > ema[last]) o.flags.push('ปิดเหนือ EMA34');
   const av = (a, b) => { let s = 0, m = 0; for (let i = a; i <= b; i++) { s += v[i] || 0; m++; } return m ? s / m : 0; };
   if (av(H1.i + 1, last) / (av(L0.i, H1.i) || 1) > 1) o.flags.push('ปริมาณช่วงย่อหนัก');
@@ -123,7 +125,7 @@ if (ok < rows.length / 2) { console.error('too many failures'); process.exit(1);
 
 const today = new Date().toISOString().slice(0, 10), stale = d => (Date.parse(today) - Date.parse(d)) / 864e5 > 5;
 const n2 = x => x == null ? '' : x >= 1000 ? x.toLocaleString('en', { maximumFractionDigits: 0 }) : x.toFixed(2), pc = x => x == null ? '' : (x * 100).toFixed(0) + '%';
-for (const r of rows) if (r.st === 2) r.score = (r.r >= 0.5 && r.r <= 0.618 ? 3 : 1.5) + (r.flags.includes('RSI ยกตัวตามราคา') ? 2 : 0) + (r.flags.includes('ปิดเหนือ EMA34') ? 2 : 0) + (r.flags.includes('ปริมาณช่วงย่อหนัก') ? 0 : 1) + (r.stopL2 < 0.02 ? 0 : r.stopL2 <= 0.08 ? 2 : r.stopL2 <= 0.15 ? 1 : 0);
+for (const r of rows) if (r.st === 2) r.score = (r.flags.includes('Bullish Divergence ใน W2') ? 3 : 0) + (r.flags.includes('Hidden Divergence') ? 2 : 0) + (r.r >= 0.5 && r.r <= 0.618 ? 2 : 1) + (r.flags.includes('ปิดเหนือ EMA34') ? 1 : 0) + (r.stopL2 >= 0.02 && r.stopL2 <= 0.08 ? 1 : 0) + (r.flags.includes('ปริมาณช่วงย่อหนัก') ? 0 : 1);
 rows.sort((a, b) => (b.g - a.g) || ((b.st || 0) - (a.st || 0)) || ((b.score || 0) - (a.score || 0)));
 let rk = 0; for (const r of rows) if (!r.g && r.st === 2) r.rank = ++rk;
 const tr = r => r.err ? `<tr class="err"><td></td><td>${r.name}</td><td colspan="8">ดึงข้อมูลไม่ได้: ${r.err}</td></tr>` :
@@ -143,6 +145,6 @@ th{background:#eef1f4;position:sticky;top:0}tr[data-tv]{cursor:pointer}tr.s2{bac
 <h2>เข็มวัดตลาด</h2><div class="wrap"><table><tr><th>อันดับ</th><th>ตัว</th><th>ราคาปิด</th><th>สถานะ</th><th>ย่อ</th><th>ธง</th><th>จุดเริ่ม / ยอด W1 / ต่ำสุด W2</th><th>ห่างจุดต่ำ W2 / จุดเริ่ม W1</th><th>RSI</th><th>เส้น 50/200 วัน</th></tr>${rows.filter(r => r.g).map(tr).join('')}</table></div>
 <h2>หุ้น (เรียงตามคะแนน ตัวที่เข้าข่ายอยู่บนสุด)</h2><div class="wrap"><table><tr><th>อันดับ</th><th>ตัว</th><th>ราคาปิด</th><th>สถานะ</th><th>ย่อ</th><th>ธง</th><th>จุดเริ่ม / ยอด W1 / ต่ำสุด W2</th><th>ห่างจุดต่ำ W2 / จุดเริ่ม W1</th><th>RSI</th><th>เส้น 50/200 วัน</th></tr>${rows.filter(r => !r.g).map(tr).join('')}</table></div>
 <p>กฎ: จุดกลับตัว ${P.zzStock * 100}% · จุดเริ่มเป็นจุดต่ำสุดใน ${P.majorLowBars} วัน · Wave 1 ขึ้น ≥ ${P.minW1 * 100}% และยาว ≥ ${P.minW1Bars} วัน · Wave 2 ย่อ 38.2–78.6% ไม่หลุดจุดเริ่ม</p>
-<p>คะแนนเต็ม 10 (เฉพาะตัวที่เข้าข่าย): ย่ออยู่ช่วง 50–61.8% ได้ 3 นอกช่วงได้ 1.5 · RSI ที่จุดต่ำ Wave 2 สูงกว่าที่จุดเริ่ม Wave 1 (ยกตัวตามราคา) +2 · ปิดเหนือ EMA34 +2 · ราคาเด้งจากจุดต่ำ Wave 2 แล้ว 2–8% ได้ +2, 8–15% ได้ +1, ยังไม่เด้งหรือเกิน 15% ได้ 0 · ปริมาณซื้อขายช่วงย่อไม่หนักกว่าช่วงขึ้น +1 (ถ้าหนักกว่าจะขึ้นธงเตือนและไม่ได้คะแนนข้อนี้)</p>
+<p>คะแนนเต็ม 10 (เฉพาะตัวที่เข้าข่าย): Bullish Divergence ใน Wave 2 (จุดต่ำขา C ต่ำกว่าขา A แต่ RSI สูงกว่า) +3 · Hidden Divergence (RSI ที่จุดต่ำ Wave 2 ต่ำกว่าที่จุดเริ่ม Wave 1) +2 · ย่ออยู่ช่วง 50–61.8% ได้ 2 นอกช่วงได้ 1 · ปิดเหนือ EMA34 +1 · ราคาเด้งจากจุดต่ำ Wave 2 แล้ว 2–8% ได้ +1 · ปริมาณซื้อขายช่วงย่อไม่หนักกว่าช่วงขึ้น +1</p>
 </main><script>(${client.toString()})(${JSON.stringify(Object.fromEntries(rows.filter(r => r.bars).map(r => [r.tv, r.bars])))});</script></body></html>`;
 mkdirSync('site', { recursive: true }); writeFileSync('site/index.html', html); console.log('wrote site/index.html', html.length);
