@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 20
       - run: node build.mjs
+        env:
+          NOTES: ${{ secrets.NOTES_JSON }}
       - name: lock with password
         env:
           STATICRYPT_PASSWORD: ${{ secrets.SITE_PASSWORD }}
