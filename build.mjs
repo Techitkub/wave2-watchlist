@@ -149,6 +149,14 @@ async function macro() {
   return null;
 }
 const MAC = await macro();
+async function fdic() {
+  if (process.env.MOCK) return { y: 2026, n: 7, prev: 2, name: 'UNITED FIDELITY BANK FSB', d: '2026-11-27' };
+  try { const y = new Date().getUTCFullYear(), g = async yr => { const r = await fetch('https://api.fdic.gov/banks/failures?filters=FAILYR%3A' + yr + '&fields=NAME%2CFAILDATE&sort_by=FAILDATE&sort_order=DESC&limit=1&format=json', { headers: { 'User-Agent': 'Mozilla/5.0' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+    const a = await g(y), b = await g(y - 1), x = a.data && a.data[0] && a.data[0].data, p = x ? x.FAILDATE.split('/') : null;
+    return { y, n: a.meta.total, prev: b.meta.total, name: x ? x.NAME : '', d: p ? p[2] + '-' + p[0].padStart(2, '0') + '-' + p[1].padStart(2, '0') : '' };
+  } catch (e) { console.error('FDIC failed', String(e.message || e)); return null; }
+}
+const FD = await fdic();
 const BW = process.env.MOCK ? ['2025-11-10', '2025-11-30'] : ['2026-11-10', '2026-11-30'];
 const bounce = B => { let i0 = -1; for (let i = 0; i < B.d.length; i++) if (B.d[i] >= BW[0] && B.d[i] <= BW[1] && (i0 < 0 || B.l[i] < B.l[i0])) i0 = i;
   if (i0 < 0 || i0 + 1 >= B.d.length) return null; const e = Math.min(B.d.length - 1, i0 + 10); let hi = -Infinity; for (let i = i0 + 1; i <= e; i++) hi = Math.max(hi, B.h[i]);
@@ -201,6 +209,8 @@ if (MAC) { const s = MAC.sofr, e = MAC.effr, em = new Map(e), bp = x => (x >= 0 
   if (sp.length) { const mx = sp.reduce((a, b) => b[1] > a[1] ? b : a), av = sp.reduce((a, b) => a + b[1], 0) / sp.length;
     MR.push(['', 'SOFR ลบ EFFR', bp(sp[0][1]), sp[0][0], `เฉลี่ย ${sp.length} วันทำการ ${bp(av)} · กว้างสุด ${bp(mx[1])} (${mx[0]})`, '', MAC.src]); }
 } else MR.push(['', 'SOFR / EFFR / กรอบดอกเบี้ยเฟด', 'ดึงข้อมูลไม่ได้', '', 'ลองใหม่รอบอัปเดตถัดไป', '', 'NY Fed, FRED']);
+MR.push(FD ? ['', `แบงก์สหรัฐฯ ที่ล้มปี ${FD.y} (FDIC)`, `${FD.n} แห่ง`, '', `${FD.name ? `ล่าสุด ${FD.name} (${FD.d}) · ` : ''}ปี ${FD.y - 1} ทั้งปี ${FD.prev} แห่ง`, '', 'FDIC'] : ['', 'แบงก์สหรัฐฯ ที่ล้มปีนี้ (FDIC)', 'ดึงข้อมูลไม่ได้', '', 'ลองใหม่รอบอัปเดตถัดไป', '', 'FDIC']);
+MR.push(['', 'แบงก์ในบัญชีมีปัญหาของ FDIC', '39 แห่ง', '', 'ลดจาก 47 แห่งในงวดก่อน · FDIC ประกาศรายไตรมาส ตัวเลขนี้ใส่ด้วยมือ ตรวจล่าสุด ธ.ค. 2569', '', 'FDIC']);
 for (const [tv, lab, f] of [['TVC:US10Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 10 ปี', r => ''], ['TVC:US30Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 30 ปี', r => ''], ['SP:SPX', 'S&P 500', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['NASDAQ:IXIC', 'Nasdaq', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['TVC:DXY', 'ดัชนีดอลลาร์', r => `${sg(r.ch20)} ใน 1 เดือน`], ['AMEX:KRE', 'แบงก์ภูมิภาคสหรัฐฯ (KRE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['AMEX:KBE', 'แบงก์สหรัฐฯ รวมแบงก์ใหญ่ (KBE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['NASDAQ:BKX', 'ดัชนีแบงก์ใหญ่สหรัฐฯ (KBW)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['AMEX:KIE', 'กลุ่มประกันสหรัฐฯ (KIE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['NYSE:ORCL', 'Oracle (สัญญาณหนี้กลุ่ม AI)', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : '']]) {
   const r = GD(tv); if (!r) { MR.push(['', lab, 'ดึงข้อมูลไม่ได้', '', '', '', 'Yahoo']); continue; }
   MR.push([at(r), lab, n2(r.close) + (tv.includes(':US') ? '%' : ''), r.date, f(r, GW(tv)), ln(tv), 'Yahoo']); }
