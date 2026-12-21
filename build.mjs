@@ -6,7 +6,7 @@ const PW = { zzStock: 0.20, zzGauge: 0.10, zzIn: 0.10, zzInG: 0.05, majorLowBars
 
 // [yahoo, tradingview, name, group, isGauge]
 const T = [
-  ['^GSPC','SP:SPX','S&P 500','เข็มวัด',1],['^IXIC','NASDAQ:IXIC','Nasdaq','เข็มวัด',1],['^TYX','TVC:US30Y','ดอกเบี้ย 30 ปี','เข็มวัด',1],
+  ['^GSPC','SP:SPX','S&P 500','เข็มวัด',1],['^IXIC','NASDAQ:IXIC','Nasdaq','เข็มวัด',1],['^TYX','TVC:US30Y','ดอกเบี้ย 30 ปี','เข็มวัด',1],['^TNX','TVC:US10Y','ดอกเบี้ย 10 ปี','เข็มวัด',1],
   ['DX-Y.NYB','TVC:DXY','ดัชนีดอลลาร์','เข็มวัด',1],['GC=F','TVC:GOLD','ทองคำ','เข็มวัด',1],['SI=F','TVC:SILVER','แร่เงิน','เข็มวัด',1],
   ['BZ=F','TVC:UKOIL','น้ำมัน Brent','เข็มวัด',1],['KRE','AMEX:KRE','แบงก์ภูมิภาคสหรัฐฯ','เข็มวัด',1],['^TWII','TWSE:TAIEX','ดัชนีไต้หวัน','เข็มวัด',1],
   ['^SET.BK','SET:SET','ดัชนี SET','เข็มวัด',1],
@@ -116,21 +116,40 @@ function client(D) {
   }
   document.querySelectorAll('tr[data-tv]').forEach(function (r) { r.onclick = function () { document.querySelectorAll('tr.sel').forEach(function (x) { x.classList.remove('sel'); }); r.classList.add('sel'); cur = { k: r.dataset.k, tv: r.dataset.tv, name: r.dataset.name }; ov.classList.add('on'); draw(); }; });
   addEventListener('resize', draw);
-  function setTf(t) { document.body.className = t; try { localStorage.setItem('tf', t); } catch (e) {} }
+  function setTf(t) { var c = document.body.classList; c.remove('w', 'd'); c.add(t); try { localStorage.setItem('tf', t); } catch (e) {} }
+  function setPg(p) { var c = document.body.classList; c.remove('pr', 'pm'); c.add(p); scrollTo(0, 0); }
+  document.querySelectorAll('.nav button').forEach(function (b) { b.onclick = function () { setPg(b.dataset.pg); }; });
   document.querySelectorAll('.tg button').forEach(function (b) { b.onclick = function () { setTf(b.dataset.tf); }; });
   try { var t0 = localStorage.getItem('tf'); if (t0 === 'd' || t0 === 'w') setTf(t0); } catch (e) {}
 }
 
+async function macro() {
+  if (process.env.MOCK) { const d = i => new Date(Date.parse('2026-12-17') - i * 864e5).toISOString().slice(0, 10); return { src: 'ข้อมูลจำลอง', lo: 4, hi: 4.25, sofr: [...Array(20)].map((_, i) => [d(i), 4.17 + (i % 5) / 100]), effr: [...Array(20)].map((_, i) => [d(i), 4.14]) }; }
+  const UA = { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36' } };
+  try { const g = async p => { const r = await fetch('https://markets.newyorkfed.org/api/rates/' + p + '/last/30.json', UA); if (!r.ok) throw new Error('HTTP ' + r.status); return (await r.json()).refRates; };
+    const s = await g('secured/sofr'), e = await g('unsecured/effr');
+    return { src: 'NY Fed', lo: e[0].targetRateFrom, hi: e[0].targetRateTo, sofr: s.map(x => [x.effectiveDate, x.percentRate]), effr: e.map(x => [x.effectiveDate, x.percentRate]) };
+  } catch (e1) { console.error('NY Fed failed', String(e1.message || e1)); }
+  try { const cosd = new Date(Date.now() - 50 * 864e5).toISOString().slice(0, 10);
+    const g = async id => { const r = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + id + '&cosd=' + cosd, UA); if (!r.ok) throw new Error('HTTP ' + r.status);
+      return (await r.text()).trim().split('\n').slice(1).map(x => x.split(',')).filter(x => x[1] && !isNaN(+x[1])).map(x => [x[0], +x[1]]).reverse(); };
+    const s = await g('SOFR'), e = await g('EFFR'), lo = await g('DFEDTARL'), hi = await g('DFEDTARU');
+    if (!s.length || !e.length) throw new Error('empty');
+    return { src: 'FRED', lo: lo[0] && lo[0][1], hi: hi[0] && hi[0][1], sofr: s, effr: e };
+  } catch (e2) { console.error('FRED failed', String(e2.message || e2)); }
+  return null;
+}
+const MAC = await macro();
 const NOTES = (() => { try { return JSON.parse(process.env.NOTES || '{}'); } catch (e) { return {}; } })();
 const rows = [], rd = x => +x.toPrecision(6);
 function pack(B, a, show, maxShow) { const n = B.c.length; let s = Math.max(0, n - show);
   if (a.L0) { const i0 = B.d.indexOf(a.L0[0]); if (i0 >= 0) s = Math.max(0, Math.min(s, i0 - 10), n - maxShow); }
   a.bars = { d: B.d.slice(s), o: B.o.slice(s).map(rd), h: B.h.slice(s).map(rd), l: B.l.slice(s).map(rd), c: B.c.slice(s).map(rd), m: a.st === 2 ? [a.L0, a.H1, a.L2] : null, st: a.st, why: a.why }; return a; }
 for (const [y, tv, name, group, g] of T) { let a = null;
-  try { const B = await load(y); a = pack(B, analyze(B, g, PD), 260, 420); a.warn = B.warn || []; rows.push({ tf: 'd', y, tv, name, group, g, ...a }); }
+  try { const B = await load(y); a = pack(B, analyze(B, g, PD), 260, 420); a.warn = B.warn || []; a.ch20 = B.c.length > 22 ? B.c[B.c.length - 1] / B.c[B.c.length - 22] - 1 : null; rows.push({ tf: 'd', y, tv, name, group, g, ...a }); }
   catch (e) { rows.push({ tf: 'd', y, tv, name, group, g, err: String(e.message || e) }); }
   await new Promise(r => setTimeout(r, 300));
-  try { const B = await load(y, '10y', '1wk'), w = pack(B, analyze(B, g, PW), 260, 520); w.warn = a ? a.warn : []; if (a) w.cross = a.cross; rows.push({ tf: 'w', y, tv, name, group, g, ...w }); }
+  try { const B = await load(y, '10y', '1wk'), w = pack(B, analyze(B, g, PW), 260, 520); w.dd = B.c[B.c.length - 1] / Math.max(...B.h) - 1; w.warn = a ? a.warn : []; if (a) w.cross = a.cross; rows.push({ tf: 'w', y, tv, name, group, g, ...w }); }
   catch (e) { rows.push({ tf: 'w', y, tv, name, group, g, err: String(e.message || e) }); }
   await new Promise(r => setTimeout(r, 300));
 }
@@ -152,25 +171,45 @@ for (const r of rows) if (r.st === 2) { const F = r.flags, x = r.x, E = [], u = 
   r.bars.sum = `Wave 1 ขึ้น ${pc(r.w1)} ใน ${r.w1Bars} ${u} จาก ${n2(r.L0[1])} (${r.L0[0]}) ถึง ${n2(r.H1[1])} (${r.H1[0]}) · ย่อลงถึง ${n2(r.L2[1])} เมื่อ ${r.L2[0]} · ราคาล่าสุด ${n2(r.close)} อยู่เหนือจุดเริ่ม Wave 1 ${pc(r.stopL0)} ถ้าหลุดจุดนั้นแนวคิดนี้ผิด`; }
 rows.sort((a, b) => (b.g - a.g) || ((b.st || 0) - (a.st || 0)) || ((b.score || 0) - (a.score || 0)));
 const rk = { d: 0, w: 0 }; for (const r of rows) if (!r.g && r.st === 2) r.bars.rank = r.rank = ++rk[r.tf];
-const tr = r => r.err ? `<tr class="err"><td></td><td>${r.name}</td><td colspan="8">ดึงข้อมูลไม่ได้: ${r.err}</td></tr>` :
-  `<tr data-tv="${r.tv}" data-k="${r.tf}|${r.tv}" data-name="${r.name}" class="s${r.st}"><td>${r.rank ? `<b class="rk">${r.rank}</b>` : ''}${r.st === 2 ? `<small>${r.score} / 10</small>` : ''}</td><td><b>${r.name}</b><small>${r.group}</small></td><td>${n2(r.close)}<small class="${stale(r.date) ? 'old' : ''}">${r.date}</small>${r.warn.length ? `<small class="old" title="${r.warn.join(' · ')}">⚠</small>` : ''}</td>` +
-  `<td>${r.st === 2 ? '<span class="tag">เข้าข่าย Wave 2</span>' : r.why}</td><td>${r.st === 2 ? pc(r.r) : ''}</td><td>${r.flags.join(' · ')}</td>` +
-  `<td>${r.st === 2 ? `${r.L0[0]} @${n2(r.L0[1])}<br>${r.H1[0]} @${n2(r.H1[1])}<br>${r.L2[0]} @${n2(r.L2[1])}` : ''}</td>` +
-  `<td>${r.st === 2 ? pc(-r.stopL2) + ' / ' + pc(-r.stopL0) : ''}</td><td>${n2(r.rsi)}</td><td>${r.cross}<small>${pc(r.off)} จากจุดสูงสุดปี</small></td></tr>`;
-const HDR = '<tr><th>อันดับ</th><th>ตัว</th><th>ราคาปิด</th><th>สถานะ</th><th>ย่อ</th><th>ธง</th><th>จุดเริ่ม / ยอด W1 / ต่ำสุด W2</th><th>ห่างจุดต่ำ W2 / จุดเริ่ม W1</th><th>RSI</th><th>เส้น 50/200 วัน</th></tr>', P2 = { d: PD, w: PW }, U = { d: 'วัน', w: 'สัปดาห์' };
+const warnS = r => r.warn && r.warn.length ? `<small class="old" title="${r.warn.join(' · ')}">⚠</small>` : '';
+const at = r => `data-tv="${r.tv}" data-k="${r.tf}|${r.tv}" data-name="${r.name}"`, nm = r => `<td><b>${r.name}</b><small>${r.group}</small></td>`, px = r => `<td>${n2(r.close)}<small class="${stale(r.date) ? 'old' : ''}">${r.date}</small>${warnS(r)}</td>`;
+const trR = r => `<tr ${at(r)} class="s2"><td><b class="rk">${r.rank}</b></td>${nm(r)}${px(r)}<td><b>${r.score}</b> / 10</td><td class="hm">${pc(r.r)}</td><td>${r.flags.join(' · ')}</td></tr>`;
+const trN = r => r.err ? `<tr class="err"><td>${r.name}</td><td colspan="2">ดึงข้อมูลไม่ได้: ${r.err}</td></tr>` : `<tr ${at(r)}>${nm(r)}${px(r)}<td>${r.why}</td></tr>`;
+const trG = r => r.err ? `<tr class="err"><td>${r.name}</td><td colspan="4">ดึงข้อมูลไม่ได้: ${r.err}</td></tr>` : `<tr ${at(r)}><td><b>${r.name}</b></td>${px(r)}<td>${n2(r.rsi)}</td><td>${r.cross}</td><td>${pc(r.off)}</td></tr>`;
+const P2 = { d: PD, w: PW }, U = { d: 'วัน', w: 'สัปดาห์' }, sg = (x, k = 1) => x == null ? '-' : (x >= 0 ? '+' : '') + (x * 100).toFixed(k) + '%';
+const GD = tv => rows.find(r => r.tf === 'd' && r.tv === tv && !r.err), GW = tv => rows.find(r => r.tf === 'w' && r.tv === tv && !r.err), ln = tv => (NOTES[tv] && NOTES[tv].n) || '';
+const MR = [];
+if (MAC) { const s = MAC.sofr, e = MAC.effr, em = new Map(e), bp = x => (x >= 0 ? '+' : '') + Math.round(x * 100) + ' bp', sp = s.filter(x => em.has(x[0])).map(x => [x[0], x[1] - em.get(x[0])]);
+  if (MAC.lo != null && MAC.hi != null) MR.push(['', 'กรอบดอกเบี้ยนโยบายเฟด', `${MAC.lo.toFixed(2)}–${MAC.hi.toFixed(2)}%`, e[0][0], '', '', MAC.src]);
+  MR.push(['', 'EFFR (ดอกเบี้ยกู้ข้ามคืนระหว่างธนาคาร)', e[0][1].toFixed(2) + '%', e[0][0], MAC.hi == null ? '' : e[0][1] > MAC.hi || e[0][1] < MAC.lo ? 'อยู่นอกกรอบเฟด' : 'อยู่ในกรอบเฟด', '', MAC.src]);
+  MR.push(['', 'SOFR (ดอกเบี้ยกู้ข้ามคืนมีหลักประกัน)', s[0][1].toFixed(2) + '%', s[0][0], MAC.hi == null ? '' : s[0][1] > MAC.hi ? `สูงกว่าขอบบนกรอบเฟด ${bp(s[0][1] - MAC.hi)}` : `ต่ำกว่าขอบบนกรอบเฟด ${Math.round((MAC.hi - s[0][1]) * 100)} bp`, '', MAC.src]);
+  if (sp.length) { const mx = sp.reduce((a, b) => b[1] > a[1] ? b : a), av = sp.reduce((a, b) => a + b[1], 0) / sp.length;
+    MR.push(['', 'SOFR ลบ EFFR', bp(sp[0][1]), sp[0][0], `เฉลี่ย ${sp.length} วันทำการ ${bp(av)} · กว้างสุด ${bp(mx[1])} (${mx[0]})`, '', MAC.src]); }
+} else MR.push(['', 'SOFR / EFFR / กรอบดอกเบี้ยเฟด', 'ดึงข้อมูลไม่ได้', '', 'ลองใหม่รอบอัปเดตถัดไป', '', 'NY Fed, FRED']);
+for (const [tv, lab, f] of [['TVC:US10Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 10 ปี', r => ''], ['TVC:US30Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 30 ปี', r => ''], ['SP:SPX', 'S&P 500', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['NASDAQ:IXIC', 'Nasdaq', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['TVC:DXY', 'ดัชนีดอลลาร์', r => `${sg(r.ch20)} ใน 1 เดือน`], ['AMEX:KRE', 'แบงก์ภูมิภาคสหรัฐฯ (KRE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`]]) {
+  const r = GD(tv); if (!r) { MR.push(['', lab, 'ดึงข้อมูลไม่ได้', '', '', '', 'Yahoo']); continue; }
+  MR.push([at(r), lab, n2(r.close) + (tv.includes(':US') ? '%' : ''), r.date, f(r, GW(tv)), ln(tv), 'Yahoo']); }
+const trM = m => `<tr ${m[0]}><td><b>${m[1]}</b></td><td><b>${m[2]}</b><small class="${m[3] && stale(m[3]) ? 'old' : ''}">${m[3]}</small></td><td>${m[4]}</td><td class="hm">${m[5]}</td><td class="hm">${m[6]}</td></tr>`;
 const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>สมุดเฝ้าหุ้น Wave 2</title>
 <style>body{font-family:system-ui,'Noto Sans Thai',sans-serif;margin:0;background:#f6f4ee;color:#243040}main{max-width:1200px;margin:auto;padding:16px}h1{font-size:22px;margin:0 0 4px}p{margin:4px 0;color:#566}
 .wrap{overflow-x:auto;background:#fff;border-radius:10px;border:1px solid #ddd}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px 10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
 th{background:#eef1f4;position:sticky;top:0}tr[data-tv]{cursor:pointer}tr.s2{background:#e9f6ef}tr.sel{outline:2px solid #2e7d6f}small{display:block;color:#789;font-size:12px}small.old{color:#b33;font-weight:700}
-.rk{font-size:18px}.tg{display:flex;gap:8px;margin:12px 0 0}.tg button{border:1px solid #2e7d6f;background:none;color:inherit;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}body.w .tg button[data-tf=w],body.d .tg button[data-tf=d]{background:#2e7d6f;color:#fff}body.w .tf-d,body.d .tf-w{display:none}.tag{background:#2e7d6f;color:#fff;border-radius:6px;padding:2px 8px;white-space:nowrap}#ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;align-items:center;justify-content:center;padding:10px}#ov.on{display:flex}#chart{width:min(1100px,100%);max-height:96vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px}#chart canvas{width:100%;height:min(460px,60vh);display:block}#chart .x{border:1px solid #999;background:none;color:inherit;border-radius:6px;padding:5px 12px;font-size:14px;cursor:pointer;margin-left:8px}#chart .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}#chart a{background:#2e7d6f;color:#fff;border-radius:6px;padding:6px 12px;text-decoration:none;font-size:14px;white-space:nowrap}#chart .lg{font-size:12px;color:#789}#chart .nt{font-size:14px;line-height:1.55;margin:2px 0 10px;padding:10px 12px;border-left:4px solid #2e7d6f;background:rgba(46,125,111,.09);border-radius:0 8px 8px 0}#chart .nt div{margin-top:4px}#chart .nt i{font-style:normal;color:#789;font-size:12px}#chart summary{cursor:pointer;font-weight:700}#chart .ex{margin-top:10px;font-size:13px;line-height:1.5}#chart .ex p{margin:4px 0 6px}#chart .ex table{font-size:13px}#chart .ex td{padding:4px 8px}#chart .ex .p{font-weight:700;white-space:nowrap;text-align:right}h2{font-size:16px;margin:18px 0 6px}
-@media (prefers-color-scheme:dark){body{background:#15191e;color:#dfe6ee}.wrap,#chart{background:#1d232a;border-color:#333}th{background:#263039}td{border-color:#2a323a}tr.s2{background:#173328}p{color:#9ab}}</style></head><body class="w"><main>
-<h1>สมุดเฝ้าหุ้น Wave 2</h1><p>อัปเดต ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC · ราคาจาก Yahoo Finance · วันที่สีแดง = ข้อมูลเก่าเกิน 5 วัน · ⚠ = ราคาวันล่าสุดผิดปกติ ควรเช็กใน TradingView</p>
-<p>ป้าย "เข้าข่าย Wave 2" มาจากกฎตายตัว ไม่ใช่การนับคลื่นจริง ต้องเปิดกราฟตัดสินเอง · เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
+.rk{font-size:20px}.nav{display:flex;margin:10px 0 0;border-bottom:2px solid #2e7d6f}.nav button{flex:1;max-width:240px;border:0;background:none;color:inherit;font-size:15px;font-weight:700;padding:10px 8px;border-radius:8px 8px 0 0;cursor:pointer}body.pr .nav button[data-pg=pr],body.pm .nav button[data-pg=pm]{background:#2e7d6f;color:#fff}body.pr .pg-m,body.pm .pg-r{display:none}.none{padding:18px 12px;background:#fff;border:1px solid #ddd;border-radius:10px}details.nq{margin-top:16px}details.nq>summary{cursor:pointer;font-weight:700;padding:10px 0}tr.err td{color:#b33}.tg{display:flex;gap:8px;margin:12px 0 0}.tg button{border:1px solid #2e7d6f;background:none;color:inherit;border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}body.w .tg button[data-tf=w],body.d .tg button[data-tf=d]{background:#2e7d6f;color:#fff}body.w .tf-d,body.d .tf-w{display:none}.tag{background:#2e7d6f;color:#fff;border-radius:6px;padding:2px 8px;white-space:nowrap}#ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;align-items:center;justify-content:center;padding:10px}#ov.on{display:flex}#chart{width:min(1100px,100%);max-height:96vh;overflow:auto;box-sizing:border-box;background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px}#chart canvas{width:100%;height:min(460px,60vh);display:block}#chart .x{border:1px solid #999;background:none;color:inherit;border-radius:6px;padding:5px 12px;font-size:14px;cursor:pointer;margin-left:8px}#chart .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}#chart a{background:#2e7d6f;color:#fff;border-radius:6px;padding:6px 12px;text-decoration:none;font-size:14px;white-space:nowrap}#chart .lg{font-size:12px;color:#789}#chart .nt{font-size:14px;line-height:1.55;margin:2px 0 10px;padding:10px 12px;border-left:4px solid #2e7d6f;background:rgba(46,125,111,.09);border-radius:0 8px 8px 0}#chart .nt div{margin-top:4px}#chart .nt i{font-style:normal;color:#789;font-size:12px}#chart summary{cursor:pointer;font-weight:700}#chart .ex{margin-top:10px;font-size:13px;line-height:1.5}#chart .ex p{margin:4px 0 6px}#chart .ex table{font-size:13px}#chart .ex td{padding:4px 8px}#chart .ex .p{font-weight:700;white-space:nowrap;text-align:right}h2{font-size:16px;margin:18px 0 6px}
+@media (max-width:640px){main{padding:10px}h1{font-size:18px}th,td{padding:7px 6px;font-size:13px}.hm{display:none}.tg button{flex:1;padding:9px 6px}th{position:static}}
+@media (prefers-color-scheme:dark){.none{background:#1d232a;border-color:#333}body{background:#15191e;color:#dfe6ee}.wrap,#chart{background:#1d232a;border-color:#333}th{background:#263039}td{border-color:#2a323a}tr.s2{background:#173328}p{color:#9ab}}</style></head><body class="w pr"><main>
+<h1>สมุดเฝ้าหุ้น Wave 2</h1><p>อัปเดต ${new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16).replace('T', ' ')} น. (เวลาไทย) · เพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</p>
 <div id="ov"><div id="chart"></div></div>
-<div class="tg"><button data-tf="w">รายสัปดาห์ (คลื่นใหญ่)</button><button data-tf="d">รายวัน (คลื่นย่อย)</button></div>
-${['w', 'd'].map(tf => `<div class="tf-${tf}"><h2>เข็มวัดตลาด</h2><div class="wrap"><table>${HDR}${rows.filter(r => r.tf === tf && r.g).map(tr).join('')}</table></div>
-<h2>หุ้น (เรียงตามคะแนน ตัวที่เข้าข่ายอยู่บนสุด)</h2><div class="wrap"><table>${HDR}${rows.filter(r => r.tf === tf && !r.g).map(tr).join('')}</table></div>
-<p>กฎ${tf === 'w' ? 'รายสัปดาห์' : 'รายวัน'}: จุดกลับตัว ${P2[tf].zzStock * 100}% · จุดเริ่มเป็นจุดต่ำสุดใน ${P2[tf].majorLowBars} ${U[tf]} · Wave 1 ขึ้น ≥ ${P2[tf].minW1 * 100}% และยาว ≥ ${P2[tf].minW1Bars} ${U[tf]} · Wave 2 ย่อ 38.2–78.6% ไม่หลุดจุดเริ่ม · RSI และ EMA34 คิดจากแท่ง${tf === 'w' ? 'สัปดาห์' : 'วัน'}</p></div>`).join('')}
-<p>คะแนนเต็ม 10 (เฉพาะตัวที่เข้าข่าย): Bullish Divergence ใน Wave 2 (จุดต่ำขา C ต่ำกว่าขา A แต่ RSI สูงกว่า) +3 · Hidden Divergence (RSI ที่จุดต่ำ Wave 2 ต่ำกว่าที่จุดเริ่ม Wave 1) +2 · ย่ออยู่ช่วง 50–61.8% ได้ 2 นอกช่วงได้ 1 · ปิดเหนือ EMA34 +1 · ราคาเด้งจากจุดต่ำ Wave 2 แล้ว 2–8% ได้ +1 · ปริมาณซื้อขายช่วงย่อไม่หนักกว่าช่วงขึ้น +1</p>
+<div class="nav"><button data-pg="pr">จัดอันดับ Wave 2</button><button data-pg="pm">เข็มทิศตลาด</button></div>
+<div class="pg-r"><div class="tg"><button data-tf="w">คลื่นใหญ่ (รายสัปดาห์)</button><button data-tf="d">คลื่นเล็ก (รายวัน)</button></div>
+${['w', 'd'].map(tf => { const S = rows.filter(r => r.tf === tf && !r.g), Q = S.filter(r => r.st === 2), N = S.filter(r => r.st !== 2); return `<div class="tf-${tf}">
+<h2>เข้าข่าย Wave 2 (${Q.length} ตัว)</h2>${Q.length ? `<div class="wrap"><table><tr><th>อันดับ</th><th>ตัว</th><th>ราคาปิด</th><th>คะแนน</th><th class="hm">ย่อ</th><th>สัญญาณ</th></tr>${Q.map(trR).join('')}</table></div>` : `<div class="none">ตอนนี้ยังไม่มีตัวไหนผ่านกฎ Wave 2 ใน${tf === 'w' ? 'คลื่นใหญ่' : 'คลื่นเล็ก'}</div>`}
+<p>อันดับคือการเทียบกันเองในกลุ่มที่ผ่านกฎ ไม่ได้แปลว่าน่าซื้อ ให้ดูคะแนนประกอบ แล้วกดที่ชื่อเพื่อเปิดกราฟและมุมมองอาจารย์</p>
+<details class="nq"><summary>ยังไม่เข้าข่าย (${N.length} ตัว) กดเพื่อดูว่าขาดอะไร</summary><div class="wrap"><table><tr><th>ตัว</th><th>ราคาปิด</th><th>ยังขาดอะไร</th></tr>${N.map(trN).join('')}</table></div></details>
+<details class="nq"><summary>กฎที่ใช้คัดและให้คะแนน</summary><p>กฎ${tf === 'w' ? 'รายสัปดาห์' : 'รายวัน'}: จุดกลับตัว ${P2[tf].zzStock * 100}% · จุดเริ่มเป็นจุดต่ำสุดใน ${P2[tf].majorLowBars} ${U[tf]} · Wave 1 ขึ้น ≥ ${P2[tf].minW1 * 100}% และยาว ≥ ${P2[tf].minW1Bars} ${U[tf]} · Wave 2 ย่อ 38.2–78.6% ไม่หลุดจุดเริ่ม · RSI และ EMA34 คิดจากแท่ง${tf === 'w' ? 'สัปดาห์' : 'วัน'}</p>
+<p>คะแนนเต็ม 10: Bullish Divergence ใน Wave 2 +3 · Hidden Divergence +2 · ย่ออยู่ช่วง 50–61.8% ได้ 2 นอกช่วงได้ 1 · ปิดเหนือ EMA34 +1 · ราคาเด้งจากจุดต่ำ Wave 2 แล้ว 2–8% +1 · ปริมาณซื้อขายช่วงย่อไม่หนักกว่าช่วงขึ้น +1</p>
+<p>ป้าย "เข้าข่าย Wave 2" มาจากกฎตายตัว ไม่ใช่การนับคลื่นจริง ต้องเปิดกราฟตัดสินเอง · ราคาจาก Yahoo Finance · วันที่สีแดง = ข้อมูลเก่าเกิน 5 วัน · ⚠ = ราคาวันล่าสุดผิดปกติ ควรเช็กใน TradingView</p></details></div>`; }).join('')}</div>
+<div class="pg-m"><h2>ดอกเบี้ยและสภาพคล่อง</h2><div class="wrap"><table><tr><th>ค่า</th><th>ล่าสุด</th><th>อ่านค่า</th><th class="hm">เส้นของอาจารย์ (จากบันทึกคลาส)</th><th class="hm">แหล่ง</th></tr>${MR.map(trM).join('')}</table></div>
+<p>SOFR และ EFFR ประกาศวันละครั้ง ช้ากว่าวันจริง 1 วันทำการ · แถวที่มีกราฟกดเปิดดูได้ ซึ่งจะเห็นเส้นของอาจารย์ด้วย · หน้านี้ไม่มีข้อมูล CDS และดอกเบี้ยหุ้นกู้รายบริษัท เพราะไม่มีแหล่งฟรี</p>
+<h2>เข็มวัดตลาด (กดเพื่อเปิดกราฟ)</h2><div class="wrap"><table><tr><th>ตัว</th><th>ล่าสุด</th><th>RSI</th><th>เส้น 50/200 วัน</th><th>จากจุดสูงสุด 1 ปี</th></tr>${rows.filter(r => r.tf === 'd' && r.g).map(trG).join('')}</table></div></div>
 </main><script>(${client.toString()})(${JSON.stringify(Object.fromEntries(rows.filter(r => r.bars).map(r => [r.tf + '|' + r.tv, r.bars])))});</script></body></html>`;
 mkdirSync('site', { recursive: true }); writeFileSync('site/index.html', html); console.log('wrote site/index.html', html.length);
