@@ -8,7 +8,7 @@ const PW = { zzStock: 0.20, zzGauge: 0.10, zzIn: 0.10, zzInG: 0.05, majorLowBars
 const T = [
   ['^GSPC','SP:SPX','S&P 500','เข็มวัด',1],['^IXIC','NASDAQ:IXIC','Nasdaq','เข็มวัด',1],['^TYX','TVC:US30Y','ดอกเบี้ย 30 ปี','เข็มวัด',1],['^TNX','TVC:US10Y','ดอกเบี้ย 10 ปี','เข็มวัด',1],
   ['DX-Y.NYB','TVC:DXY','ดัชนีดอลลาร์','เข็มวัด',1],['GC=F','TVC:GOLD','ทองคำ','เข็มวัด',1],['SI=F','TVC:SILVER','แร่เงิน','เข็มวัด',1],
-  ['BZ=F','TVC:UKOIL','น้ำมัน Brent','เข็มวัด',1],['KRE','AMEX:KRE','แบงก์ภูมิภาคสหรัฐฯ','เข็มวัด',1],['^TWII','TWSE:TAIEX','ดัชนีไต้หวัน','เข็มวัด',1],
+  ['BZ=F','TVC:UKOIL','น้ำมัน Brent','เข็มวัด',1],['KRE','AMEX:KRE','แบงก์ภูมิภาคสหรัฐฯ','เข็มวัด',1],['KBE','AMEX:KBE','แบงก์สหรัฐฯ รวมแบงก์ใหญ่ (KBE)','เข็มวัด',1],['^BKX','NASDAQ:BKX','ดัชนีแบงก์ใหญ่สหรัฐฯ (KBW)','เข็มวัด',1],['KIE','AMEX:KIE','กลุ่มประกันสหรัฐฯ (KIE)','เข็มวัด',1],['^TWII','TWSE:TAIEX','ดัชนีไต้หวัน','เข็มวัด',1],
   ['^SET.BK','SET:SET','ดัชนี SET','เข็มวัด',1],
   ...['BDMS','BH','KBANK','SCB','BBL','KTB','TTB','TISCO','KKP','PTT','PTTEP','TOP','BCP','ADVANC','TRUE'].map(s=>[s+'.BK','SET:'+s,s,'ไทย',0]),
   ...[['NVDA','NASDAQ'],['TSLA','NASDAQ'],['MSFT','NASDAQ'],['GOOGL','NASDAQ'],['META','NASDAQ'],['AMZN','NASDAQ'],['ORCL','NYSE'],['CRWV','NASDAQ'],
@@ -201,7 +201,7 @@ if (MAC) { const s = MAC.sofr, e = MAC.effr, em = new Map(e), bp = x => (x >= 0 
   if (sp.length) { const mx = sp.reduce((a, b) => b[1] > a[1] ? b : a), av = sp.reduce((a, b) => a + b[1], 0) / sp.length;
     MR.push(['', 'SOFR ลบ EFFR', bp(sp[0][1]), sp[0][0], `เฉลี่ย ${sp.length} วันทำการ ${bp(av)} · กว้างสุด ${bp(mx[1])} (${mx[0]})`, '', MAC.src]); }
 } else MR.push(['', 'SOFR / EFFR / กรอบดอกเบี้ยเฟด', 'ดึงข้อมูลไม่ได้', '', 'ลองใหม่รอบอัปเดตถัดไป', '', 'NY Fed, FRED']);
-for (const [tv, lab, f] of [['TVC:US10Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 10 ปี', r => ''], ['TVC:US30Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 30 ปี', r => ''], ['SP:SPX', 'S&P 500', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['NASDAQ:IXIC', 'Nasdaq', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['TVC:DXY', 'ดัชนีดอลลาร์', r => `${sg(r.ch20)} ใน 1 เดือน`], ['AMEX:KRE', 'แบงก์ภูมิภาคสหรัฐฯ (KRE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`]]) {
+for (const [tv, lab, f] of [['TVC:US10Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 10 ปี', r => ''], ['TVC:US30Y', 'ดอกเบี้ยพันธบัตรสหรัฐฯ 30 ปี', r => ''], ['SP:SPX', 'S&P 500', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['NASDAQ:IXIC', 'Nasdaq', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : ''], ['TVC:DXY', 'ดัชนีดอลลาร์', r => `${sg(r.ch20)} ใน 1 เดือน`], ['AMEX:KRE', 'แบงก์ภูมิภาคสหรัฐฯ (KRE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['AMEX:KBE', 'แบงก์สหรัฐฯ รวมแบงก์ใหญ่ (KBE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['NASDAQ:BKX', 'ดัชนีแบงก์ใหญ่สหรัฐฯ (KBW)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['AMEX:KIE', 'กลุ่มประกันสหรัฐฯ (KIE)', r => `${sg(r.off)} จากจุดสูงสุด 1 ปี`], ['NYSE:ORCL', 'Oracle (สัญญาณหนี้กลุ่ม AI)', (r, w) => w ? `${sg(w.dd)} จากจุดสูงสุด 10 ปี` : '']]) {
   const r = GD(tv); if (!r) { MR.push(['', lab, 'ดึงข้อมูลไม่ได้', '', '', '', 'Yahoo']); continue; }
   MR.push([at(r), lab, n2(r.close) + (tv.includes(':US') ? '%' : ''), r.date, f(r, GW(tv)), ln(tv), 'Yahoo']); }
 const trM = m => `<tr ${m[0]}><td><b>${m[1]}</b></td><td><b>${m[2]}</b><small class="${m[3] && stale(m[3]) ? 'old' : ''}">${m[3]}</small></td><td>${m[4]}</td><td class="hm">${m[5]}</td><td class="hm">${m[6]}</td></tr>`;
